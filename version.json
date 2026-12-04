@@ -1,9 +1,9 @@
 {
-  "versionName": "1.3.19",
-  "versionTag": "v1.3.19",
-  "title": "v1.3.19 · 精简设置菜单与预设底色选择",
-  "publishedAt": "2026-11-14",
-  "officialDownloadUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/download/v1.3.19/CourseSchedule-v1.3.19.apk",
-  "htmlUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/tag/v1.3.19",
-  "changelog": "- 精简设置首页，移除菜单项的图标和右箭头。支持与交流回到首页，可直接打赏或复制开发者 QQ。\n- 预设底色改为带色块预览的两列网格，窄屏或大字体时自动排成一列。"
+  "versionName": "1.3.20",
+  "versionTag": "v1.3.20",
+  "title": "v1.3.20 · 优化河南科技大学教务原生登录导入",
+  "publishedAt": "2026-12-04",
+  "officialDownloadUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/download/v1.3.20/CourseSchedule-v1.3.20.apk",
+  "htmlUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/tag/v1.3.20",
+  "changelog": "- 重构河南科技大学教务导入登录流程：提供原生账号密码登录表单，后台静默完成 WebVPN 与统一身份认证双层登录并自动提取课表。\n- 支持图形验证码原生弹窗输入与刷新、滑块等复杂安全验证自动切换至网页验证后继续，并保留网页手动登录与切换学期入口。\n- 支持使用本机 Android Keystore（AES-256-GCM）加密保存与清除教务凭据。"
 }
