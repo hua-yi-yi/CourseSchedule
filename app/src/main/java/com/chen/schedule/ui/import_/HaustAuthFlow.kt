@@ -97,7 +97,7 @@ internal object HaustAuthClassifier {
         RegexOption.IGNORE_CASE
     )
     private val eamsLandingRegex = Regex(
-        "/eams/(?:loginExt|[^/]*login[^/]*\\.action)(?:[?#]|$)",
+        "/eams/(?:loginExt|[^/]*login[^/]*\\.action)(?:[;?#]|$)",
         RegexOption.IGNORE_CASE
     )
 
@@ -333,13 +333,33 @@ internal object HaustAuthScripts {
     val LOGGED_IN_JS = """
         (() => {
           const t = (document.body && document.body.innerText) || '';
-          const hasNav = /退出|个人信息|课表查询|考试安排|成绩查询|我的课程/.test(t);
+          const hasNav = /退出|个人信息|课表查询|我的课表|考试安排|成绩查询|我的课程/.test(t);
           const isLogin = /统一身份认证|用户登录|用户名|忘记密码/.test(t);
           return JSON.stringify({
             ok: hasNav && !isLogin,
             url: location.href,
             len: t.length
           });
+        })()
+    """.trimIndent()
+
+    // The HAUST homepage can put teaching-week text in a same-origin frame.
+    // Reference: kexiaomiao, apps/web/src/android/api.ts, INFO_JS.
+    val TEACHING_WEEK_JS = """
+        (() => {
+          const weeks = new Set();
+          function scan(doc, depth) {
+            if (!doc || depth > 2 || doc.location?.origin !== location.origin) return;
+            const text = doc.body?.innerText || '';
+            for (const item of text.matchAll(/第\s*(\d{1,2})\s*教学周/g)) {
+              weeks.add(Number(item[1]));
+            }
+            for (const frame of doc.querySelectorAll('iframe, frame')) {
+              scan(frame.contentDocument, depth + 1);
+            }
+          }
+          scan(document, 0);
+          return weeks.size === 1 ? [...weeks][0] : null;
         })()
     """.trimIndent()
 
@@ -371,6 +391,34 @@ internal object HaustAuthScripts {
           });
         })()
     """.trimIndent()
+
+    /** The entry page has week options. The table request returns a fragment without them. */
+    fun semesterMetadataScript(semesterId: String): String {
+        val id = semesterId.toIntOrNull() ?: return "null"
+        return """
+            (() => {
+              const field = document.querySelector('input[id$="Semester"]');
+              const weeks = Array.from(document.querySelectorAll('#startWeek option'))
+                .map(option => Number(option.value)).filter(week => week > 0);
+              const totalWeeks = weeks.every((week, index) => week === index + 1) ? weeks.length : 0;
+              const key = '__courseScheduleSemester_' + $id;
+              if (!field) return null;
+              if (field.value.trim()) return {name: field.value.trim(), totalWeeks};
+              if (!window[key]) {
+                window[key] = {pending: true};
+                fetch('/eams/dataQuery.action', {
+                  method: 'POST',
+                  body: new URLSearchParams({tagId: field.id, dataType: 'semesterCalendar'})
+                }).then(response => response.ok ? response.text() : '').then(text => {
+                  const entries = text.matchAll(/id:\s*(\d+)\s*,\s*schoolYear:\s*"(\d{4}-\d{4})"\s*,\s*name:\s*"([12])"/g);
+                  const term = Array.from(entries).find(entry => Number(entry[1]) === $id);
+                  window[key] = {name: term ? term[2] + '学年' + term[3] + '学期' : '', totalWeeks};
+                }).catch(() => { window[key] = {name: '', totalWeeks}; });
+              }
+              return window[key];
+            })()
+        """.trimIndent()
+    }
 
     /** 判断是否撞上教务系统「请不要过快点击」反刷页。 */
     val TOO_FAST_JS = """

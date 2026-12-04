@@ -4,8 +4,12 @@ import androidx.room.withTransaction
 import com.chen.schedule.data.local.AppDatabase
 import com.chen.schedule.domain.model.Course
 import com.chen.schedule.domain.model.CoursePalette
+import com.chen.schedule.domain.model.Semester
 import com.chen.schedule.util.CourseImportRules
+import com.chen.schedule.util.TimeSchemeTemplates
 import kotlinx.coroutines.flow.first
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 class CourseImportService @Inject constructor(
@@ -13,11 +17,26 @@ class CourseImportService @Inject constructor(
     private val semesters: SemesterRepository,
     private val courses: CourseRepository,
     private val slots: TimeSlotRepository,
+    private val schemes: TimeSchemeRepository,
     private val backup: com.chen.schedule.ui.settings.ScheduleBackupService
 ) {
     data class Result(val added: Int, val skipped: Int, val replaced: Int = 0, val removed: Int = 0) {
         val message: String get() = "导入完成：新增 $added 条，替换 $replaced 条，删除 $removed 条，跳过 $skipped 条重复安排"
     }
+
+    internal suspend fun initializeHaust(semester: Semester, incoming: List<Course>): Result? =
+        database.withTransaction {
+            if (semesters.getCurrentSemester() != null) return@withTransaction null
+            val season = if (LocalDate.now(ZoneId.of("Asia/Shanghai")).monthValue in 5..9) {
+                TimeSchemeTemplates.SEASON_SUMMER
+            } else {
+                TimeSchemeTemplates.SEASON_WINTER
+            }
+            val scheme = schemes.ensureBuiltInSchemes().single { it.season == season }
+            val id = semesters.insert(semester.copy(id = 0, schemeId = scheme.id, isCurrent = false))
+            semesters.switchCurrentSemester(id)
+            importCourses(incoming.map { it.copy(importSource = "haust") }, id)
+        }
 
     suspend fun review(incoming: List<Course>, source: String): com.chen.schedule.util.ImportReviewContext {
         val semester = semesters.getCurrentSemester() ?: error("请先创建学期")

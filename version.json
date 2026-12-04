@@ -1,9 +1,9 @@
 {
-  "versionName": "1.3.20",
-  "versionTag": "v1.3.20",
-  "title": "v1.3.20 · 优化河南科技大学教务原生登录导入",
+  "versionName": "1.3.21",
+  "versionTag": "v1.3.21",
+  "title": "v1.3.21 · 教务登录后自动初始化课表",
   "publishedAt": "2026-12-04",
-  "officialDownloadUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/download/v1.3.20/CourseSchedule-v1.3.20.apk",
-  "htmlUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/tag/v1.3.20",
-  "changelog": "- 重构河南科技大学教务导入登录流程：提供原生账号密码登录表单，后台静默完成 WebVPN 与统一身份认证双层登录并自动提取课表。\n- 支持图形验证码原生弹窗输入与刷新、滑块等复杂安全验证自动切换至网页验证后继续，并保留网页手动登录与切换学期入口。\n- 支持使用本机 Android Keystore（AES-256-GCM）加密保存与清除教务凭据。"
+  "officialDownloadUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/download/v1.3.21/CourseSchedule-v1.3.21.apk",
+  "htmlUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/tag/v1.3.21",
+  "changelog": "- 首次打开课表时可直接登录河南科技大学教务。登录后自动创建学期、选择当前季节作息、导入课程并定位到本周。\n- 从教务首页读取当前教学周并推算第一周的周一。教务首页未提供可用周次时，使用已核对的官方校历。\n- 修复教务登录地址带会话后缀时自动登录停在中间页的问题。"
 }

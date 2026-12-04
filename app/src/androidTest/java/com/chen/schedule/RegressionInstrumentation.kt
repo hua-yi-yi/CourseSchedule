@@ -57,6 +57,7 @@ class RegressionInstrumentation : Instrumentation() {
             "legacyBackupWithAndWithoutCourses" to { legacyBackup() },
             "invalidFullBackupRejectedBeforeWrites" to { invalidFullBackup() },
             "importValidationDeduplicationAndRollback" to { importValidation() },
+            "haustInitialImportIsAtomic" to { haustInitialImportIsAtomic() },
             "reminderBroadcastBoundaries" to { reminderBroadcastBoundaries() },
             "exactAlarmPermissionReceiver" to { com.chen.schedule.reminders.exactAlarmPermissionReceiverRegression(targetContext) },
             "apkCacheIdentityAndCorruption" to { apkCacheValidation() },
@@ -180,7 +181,7 @@ class RegressionInstrumentation : Instrumentation() {
             val slots = TimeSlotRepository(db.timeSlotDao())
             val schemes = TimeSchemeRepository(db, db.timeSchemeDao(), db.timeSlotDao(), db.semesterDao(), db.courseDao())
             val backup = ScheduleBackupService(db, courses, semesters, slots, schemes, targetContext)
-            val imports = CourseImportService(db, semesters, courses, slots, backup)
+            val imports = CourseImportService(db, semesters, courses, slots, schemes, backup)
             val changes = CourseChangeService(db, courses, backup)
             val schemeId = schemes.createCustomScheme("作息", listOf(com.chen.schedule.domain.model.TimeSlot(slotNumber = 1)), false)
             val sem = semesters.insert(Semester(name = "更新测试", schemeId = schemeId, totalWeeks = 20))
@@ -352,6 +353,30 @@ class RegressionInstrumentation : Instrumentation() {
         } finally { file.delete(); db.close() }
     }
 
+    private fun haustInitialImportIsAtomic() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(targetContext, AppDatabase::class.java).build()
+        try {
+            val courses = CourseRepository(db.courseDao())
+            val semesters = SemesterRepository(db.semesterDao())
+            val slots = TimeSlotRepository(db.timeSlotDao())
+            val schemes = TimeSchemeRepository(db, db.timeSchemeDao(), db.timeSlotDao(), db.semesterDao(), db.courseDao())
+            val backup = ScheduleBackupService(db, courses, semesters, slots, schemes, targetContext)
+            val imports = CourseImportService(db, semesters, courses, slots, schemes, backup)
+            val term = Semester(name = "2026-2027学年第一学期", startDate = 1788134400000, totalWeeks = 20)
+            val course = Course(name = "测试课程", startWeek = 14, endWeek = 14)
+
+            check(runCatching { imports.initializeHaust(term, listOf(course.copy(endWeek = 21))) }.isFailure)
+            check(semesters.getAllSemesters().first().isEmpty())
+            check(imports.initializeHaust(term, listOf(course, course))?.added == 1)
+            val current = checkNotNull(semesters.getCurrentSemester())
+            check(current.startDate == term.startDate && current.totalWeeks == 20)
+            check(current.schemeId != 0L)
+            check(courses.getCoursesBySemester(current.id).first().single().importSource == "haust")
+            check(imports.initializeHaust(term, listOf(course)) == null)
+            check(semesters.getAllSemesters().first().size == 1)
+        } finally { db.close() }
+    }
+
     private fun importValidation() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(targetContext, AppDatabase::class.java).build()
         try {
@@ -360,7 +385,7 @@ class RegressionInstrumentation : Instrumentation() {
             val slots = TimeSlotRepository(db.timeSlotDao())
             val schemes = TimeSchemeRepository(db, db.timeSchemeDao(), db.timeSlotDao(), db.semesterDao(), db.courseDao())
             val backup = ScheduleBackupService(db, courses, semesters, slots, schemes, targetContext)
-            val service = CourseImportService(db, semesters, courses, slots, backup)
+            val service = CourseImportService(db, semesters, courses, slots, schemes, backup)
             val id = semesters.insert(Semester(name = "测试学期", startDate = 1, totalWeeks = 16, isCurrent = true))
             slots.insertAll(listOf(TimeSlot(slotNumber = 1), TimeSlot(slotNumber = 2, startTime = "09:00", endTime = "09:45")))
             val course = Course(name = "测试课程")

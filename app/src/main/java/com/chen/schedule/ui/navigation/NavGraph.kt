@@ -111,6 +111,9 @@ internal fun AppNavHost(openTimetableRequest: Int = 0, wallpaper: TimetableWallp
                 onNavigateToSetupWizard = {
                     navController.navigate(Screen.SetupWizard.route)
                 },
+                onNavigateToHaustImport = {
+                    navController.navigate(Screen.HaustImport.route)
+                },
                 onNavigateToSemesterSettings = {
                     navController.navigate(Screen.SemesterList.route)
                 },

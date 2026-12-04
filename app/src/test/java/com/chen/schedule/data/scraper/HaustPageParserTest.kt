@@ -1,10 +1,62 @@
 package com.chen.schedule.data.scraper
 
 import com.chen.schedule.domain.model.WeekType
+import com.chen.schedule.util.WeekCalculator
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 class HaustPageParserTest {
+    @Test fun derivesCurrentTeachingWeekFromOfficialCalendarAndRealWeekOptions() {
+        val html = requireNotNull(javaClass.getResource("/haust/real-course-table.html")).readText()
+        val zone = ZoneId.of("Asia/Shanghai")
+        val semester = HaustSemesterCalendar.resolve("2026-2027学年1学期", html, zone)
+        val today = LocalDate.of(2026, 12, 4).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        assertEquals("2026-2027学年第一学期", semester.name)
+        assertEquals(LocalDate.of(2026, 8, 31), WeekCalculator.semesterMonday(semester.startDate, zone))
+        assertEquals(20, semester.totalWeeks)
+        assertEquals(14, WeekCalculator.activeWeek(semester.startDate, semester.totalWeeks, today, zone))
+        assertEquals(semester, HaustSemesterCalendar.resolve(
+            "2026-2027学年1学期", "<table></table>", zone, reportedWeeks = 20
+        ))
+    }
+
+    @Test fun rejectsInitializingATermWithNoVerifiedCalendar() {
+        val html = requireNotNull(javaClass.getResource("/haust/real-course-table.html")).readText()
+        assertThrows(IllegalStateException::class.java) {
+            HaustSemesterCalendar.resolve("2027-2028学年1学期", html)
+        }
+    }
+
+    @Test fun initializesUnlistedTermFromObservedWeekInSchoolTimeZone() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val observed = HaustTeachingWeek(2, Instant.parse("2027-09-05T16:15:00Z"))
+        val semester = HaustSemesterCalendar.resolve(
+            "2027-2028学年1学期", "<table></table>", zone, reportedWeeks = 20, teachingWeek = observed
+        )
+
+        assertEquals(LocalDate.of(2027, 8, 30), WeekCalculator.semesterMonday(semester.startDate, zone))
+        assertEquals(2, WeekCalculator.activeWeek(semester.startDate, 20, observed.checkedAt.toEpochMilli(), zone))
+        assertThrows(IllegalStateException::class.java) {
+            HaustSemesterCalendar.resolve(
+                "2027-2028学年2学期", "<table></table>", zone, reportedWeeks = 20, teachingWeek = observed
+            )
+        }
+    }
+
+    @Test fun keepsVerifiedCalendarWhenObservedWeekDisagrees() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val observed = HaustTeachingWeek(13, Instant.parse("2026-12-04T02:00:00Z"))
+        val semester = HaustSemesterCalendar.resolve(
+            "2026-2027学年1学期", "<table></table>", zone, reportedWeeks = 20, teachingWeek = observed
+        )
+
+        assertEquals(14, WeekCalculator.activeWeek(semester.startDate, 20, observed.checkedAt.toEpochMilli(), zone))
+    }
+
     private fun grid(rows: String) = "<table id='manualArrangeCourseTable'><thead><tr><th>节次/周次</th>${(1..7).joinToString("") { "<th>星期$it</th>" }}</tr></thead><tbody>$rows</tbody></table>"
     @Test fun preservesParenthesesAndCampus() {
         val c = HaustPageParser.parse(grid("<tr><td>第一节</td><td>高等数学A(1)(test_100.001) (教师甲)<br>(6-18周,1-2 节,教室甲(开元校区)</td></tr>")).single()

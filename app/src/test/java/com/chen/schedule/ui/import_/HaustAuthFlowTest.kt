@@ -74,6 +74,7 @@ class HaustAuthFlowTest {
         assertFalse(HaustAuthClassifier.isEams("https://jwgl-haust-edu-cn-s.haust.edu.cn/eams/loginExt.action"))
 
         assertTrue(HaustAuthClassifier.isEamsLanding("https://jwgl-haust-edu-cn-s.haust.edu.cn/eams/loginExt.action"))
+        assertTrue(HaustAuthClassifier.isEamsLanding("https://jwgl-haust-edu-cn-s.haust.edu.cn/eams/loginExt.action;jsessionid=TEST.node1"))
         assertFalse(HaustAuthClassifier.isEamsLanding("https://jwgl-haust-edu-cn-s.haust.edu.cn/eams/homeExt.action"))
 
         assertEquals(

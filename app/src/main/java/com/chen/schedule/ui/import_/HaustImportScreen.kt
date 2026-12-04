@@ -93,9 +93,10 @@ import com.chen.schedule.BuildConfig
 import com.chen.schedule.data.repository.CourseImportService
 import com.chen.schedule.data.repository.SemesterRepository
 import com.chen.schedule.data.scraper.HaustPageParser
+import com.chen.schedule.data.scraper.HaustSemesterCalendar
+import com.chen.schedule.data.scraper.HaustTeachingWeek
 import com.chen.schedule.domain.model.Course
 import com.chen.schedule.domain.model.CoursePalette
-import com.chen.schedule.domain.model.Semester
 import com.chen.schedule.ui.theme.ScheduleStyle
 import com.chen.schedule.ui.theme.ScheduleTopAppBar
 import com.chen.schedule.widget.WidgetUpdater
@@ -255,11 +256,10 @@ class HaustImportViewModel @Inject constructor(
 ) : ViewModel() {
     var preview by mutableStateOf<List<Course>>(emptyList()); private set
     var review by mutableStateOf<com.chen.schedule.util.ImportReviewContext?>(null); private set
-    var destination by mutableStateOf<Semester?>(null); private set
-    var sourceSemester by mutableStateOf(""); private set
     var message by mutableStateOf(""); private set
     /** 导入成功后的提示;非空时弹出「导入成功」对话框,确定后返回主页。 */
     var successMessage by mutableStateOf<String?>(null); private set
+    var initialImportMessage by mutableStateOf<String?>(null); private set
     var busy by mutableStateOf(false); private set
     /** WebVPN/CAS 双登录的内存中转凭据;仅本会话有效,不持久化。 */
     val loginRelay = HaustLoginRelay()
@@ -272,34 +272,58 @@ class HaustImportViewModel @Inject constructor(
     fun clearPreview() { if (!busy) preview = emptyList() }
     fun report(text: String) { message = text }
     fun dismissSuccess() { successMessage = null }
+    fun dismissInitialImport() { initialImportMessage = null }
+    suspend fun needsSemester(): Boolean = semesters.getCurrentSemester() == null
 
     fun parse(raw: String) {
         if (busy) return
         viewModelScope.launch { parseAsync(raw) }
     }
 
-    suspend fun parseAsync(raw: String): String? {
+    internal suspend fun parseAsync(
+        raw: String,
+        semesterName: String = "",
+        totalWeeks: Int = 0,
+        teachingWeek: HaustTeachingWeek? = null
+    ): String? {
         if (busy) return "正在处理课表，请稍候"
         busy = true
         return try {
-            val result = withContext(Dispatchers.Default) {
+            val initialSetup = needsSemester()
+            val (incoming, newSemester, html) = withContext(Dispatchers.Default) {
                 val payload = JSONObject(raw)
                 require(!payload.has("error")) { payload.optString("error") }
-                payload.optString("semester") to HaustPageParser.parse(payload.getString("html"))
+                val html = payload.getString("html")
+                val courses = HaustPageParser.parse(html)
+                val semester = if (initialSetup) {
+                    HaustSemesterCalendar.resolve(
+                        payload.optString("semester").ifBlank { semesterName },
+                        html,
+                        reportedWeeks = totalWeeks,
+                        teachingWeek = teachingWeek
+                    )
+                } else null
+                Triple(courses, semester, html)
             }
-            destination = semesters.getCurrentSemester() ?: error("请先在设置中创建学期，再返回导入")
-            sourceSemester = result.first
-            preview = CoursePalette.assignColors(result.second)
-            review = importService.review(preview, "haust")
-            val dest = destination
+            val initialized = newSemester?.let { importService.initializeHaust(it, incoming) }
+            val colored = CoursePalette.assignColors(incoming)
+            val reviewContext = if (initialized == null) importService.review(colored, "haust") else null
+            val dest = reviewContext?.semester ?: requireNotNull(newSemester)
             com.chen.schedule.util.ImportSnapshotManager.record(
                 context = context,
                 source = "河南科技大学教务 (WebVPN)",
-                semesterName = dest?.name ?: result.first,
-                totalWeeks = dest?.totalWeeks ?: 20,
-                courses = preview,
-                rawContent = raw
+                semesterName = dest.name,
+                totalWeeks = dest.totalWeeks,
+                courses = colored,
+                rawContent = html
             )
+            if (initialized != null) {
+                initialImportMessage = initialized.message
+                WidgetUpdater.refreshAll(context)
+            } else {
+                review = reviewContext
+                preview = colored
+            }
             message = ""
             null
         } catch (e: CancellationException) {
@@ -314,7 +338,7 @@ class HaustImportViewModel @Inject constructor(
     }
 
     fun confirm(selection: com.chen.schedule.util.ImportSelection) {
-        if (destination == null || busy || preview.isEmpty()) return
+        if (review == null || busy || preview.isEmpty()) return
         busy = true
         viewModelScope.launch {
             try {
@@ -342,6 +366,12 @@ fun HaustImportScreen(onNavigateBack: () -> Unit, viewModel: HaustImportViewMode
     val focusManager = LocalFocusManager.current
     val executor = remember { Executor { command -> android.os.Handler(android.os.Looper.getMainLooper()).post(command) } }
     val extractScript = remember { context.assets.open("haust-extract.js").bufferedReader().use { it.readText() } }
+    LaunchedEffect(viewModel.initialImportMessage) {
+        val result = viewModel.initialImportMessage ?: return@LaunchedEffect
+        android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_SHORT).show()
+        viewModel.dismissInitialImport()
+        onNavigateBack()
+    }
 
     var browser by remember { mutableStateOf<WebView?>(null) }
     val navTracker = remember { WebViewNavTracker() }
@@ -362,6 +392,7 @@ fun HaustImportScreen(onNavigateBack: () -> Unit, viewModel: HaustImportViewMode
     var riskRevealed by remember { mutableStateOf(false) }
     var captchaPrompt by remember { mutableStateOf<CaptchaPrompt?>(null) }
     var sessionLoggedIn by remember { mutableStateOf(false) }
+    var sessionTeachingWeek by remember { mutableStateOf<HaustTeachingWeek?>(null) }
     var loggedInAccount by remember { mutableStateOf("") }
     var activeEamsOrigin by remember { mutableStateOf(HAUST_VPN_EAMS_ORIGIN) }
     var authJob by remember { mutableStateOf<Job?>(null) }
@@ -395,10 +426,27 @@ fun HaustImportScreen(onNavigateBack: () -> Unit, viewModel: HaustImportViewMode
         }
         var pageInfo = HaustAuthClassifier.parsePageInfo(webView.evalJs(HaustAuthScripts.PAGE_INFO_JS))
         if (pageInfo.ids.isBlank()) {
-            repeat(6) {
+            for (attempt in 1..6) {
                 delay(400)
                 pageInfo = HaustAuthClassifier.parsePageInfo(webView.evalJs(HaustAuthScripts.PAGE_INFO_JS))
-                if (pageInfo.ids.isNotBlank()) return@repeat
+                if (pageInfo.ids.isNotBlank()) break
+            }
+        }
+        val needsSemester = viewModel.needsSemester()
+        var semesterName = ""
+        var totalWeeks = 0
+        if (needsSemester && pageInfo.semester.isNotBlank()) {
+            val metadataScript = HaustAuthScripts.semesterMetadataScript(pageInfo.semester)
+            val deadline = System.currentTimeMillis() + 6_000L
+            while (System.currentTimeMillis() < deadline) {
+                val rawMetadata = webView.evalJs(metadataScript)
+                val metadata = rawMetadata?.let { runCatching { JSONObject(it) }.getOrNull() }
+                if (metadata == null || !metadata.optBoolean("pending")) {
+                    semesterName = metadata?.optString("name").orEmpty()
+                    totalWeeks = metadata?.optInt("totalWeeks") ?: 0
+                    break
+                }
+                delay(250)
             }
         }
         val alreadyRendered = pageInfo.ids.isBlank() &&
@@ -431,11 +479,18 @@ fun HaustImportScreen(onNavigateBack: () -> Unit, viewModel: HaustImportViewMode
             delay(450)
         }
 
-        val raw = webView.evalJs(extractScript)
+        val calendarDeadline = System.currentTimeMillis() + 4_000L
+        var raw = webView.evalJs(extractScript)
+        while (needsSemester && semesterName.isBlank() && System.currentTimeMillis() < calendarDeadline) {
+            val payload = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
+            if (payload == null || payload.has("error") || payload.optString("semester").isNotBlank()) break
+            delay(250)
+            raw = webView.evalJs(extractScript)
+        }
         if (raw.isNullOrBlank() || raw == "null") {
             throw HaustAuthException(HaustAuthFailure(HaustAuthFailureReason.VERIFICATION, "未能读取课表页面，可切换到手动网页查看"))
         }
-        val parseError = viewModel.parseAsync(raw)
+        val parseError = viewModel.parseAsync(raw, semesterName, totalWeeks, sessionTeachingWeek)
         if (parseError != null) {
             throw HaustAuthException(HaustAuthFailure(HaustAuthFailureReason.VERIFICATION, parseError))
         }
@@ -458,6 +513,7 @@ fun HaustImportScreen(onNavigateBack: () -> Unit, viewModel: HaustImportViewMode
 
         authStage = "正在准备认证环境…"
         sessionLoggedIn = false
+        sessionTeachingWeek = null
         clearAllWebViewCookies()
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
@@ -515,6 +571,18 @@ fun HaustImportScreen(onNavigateBack: () -> Unit, viewModel: HaustImportViewMode
                 if (ok) {
                     riskRevealed = false
                     CookieManager.getInstance().flush()
+                    if (viewModel.needsSemester()) {
+                        for (attempt in 1..5) {
+                            val week = HaustAuthClassifier.unquoteJsResult(
+                                webView.evalJs(HaustAuthScripts.TEACHING_WEEK_JS)
+                            )?.toIntOrNull()
+                            if (week != null) {
+                                sessionTeachingWeek = HaustTeachingWeek(week, java.time.Instant.now())
+                                break
+                            }
+                            if (attempt < 5) delay(250)
+                        }
+                    }
                     sessionLoggedIn = true
                     loggedInAccount = account
                     val resolvedOrigin = HaustAuthClassifier.eamsOriginFor(currentUrl, targetOrigin)

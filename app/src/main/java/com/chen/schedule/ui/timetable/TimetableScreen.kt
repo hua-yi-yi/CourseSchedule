@@ -90,6 +90,7 @@ internal fun TimetableScreen(
     onEditCourse: (Long, Long, Int) -> Unit,
     onNavigateToScheduleConfig: () -> Unit,
     onNavigateToSetupWizard: () -> Unit,
+    onNavigateToHaustImport: () -> Unit,
     onNavigateToSemesterSettings: () -> Unit,
     onNavigateToSchemeSettings: () -> Unit,
     onNavigateToImport: () -> Unit,
@@ -173,6 +174,7 @@ internal fun TimetableScreen(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         hasWallpaper = hasWallpaper,
                         onNavigateToSetupWizard = onNavigateToSetupWizard,
+                        onNavigateToHaustImport = onNavigateToHaustImport,
                         onNavigateToScheduleConfig = onNavigateToScheduleConfig
                     )
                 }
@@ -687,6 +689,7 @@ private fun EmptySemesterState(
     modifier: Modifier = Modifier,
     hasWallpaper: Boolean,
     onNavigateToSetupWizard: () -> Unit,
+    onNavigateToHaustImport: () -> Unit,
     onNavigateToScheduleConfig: () -> Unit
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -718,15 +721,18 @@ private fun EmptySemesterState(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "点选几步就能完成初始设置,开始使用课程表",
+                "登录河南科技大学教务，自动设置学期并导入课程",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onNavigateToSetupWizard) {
-                Text("开始初始设置")
+            Button(onClick = onNavigateToHaustImport) {
+                Text("登录教务并导入")
             }
             Spacer(Modifier.height(4.dp))
+            TextButton(onClick = onNavigateToSetupWizard) {
+                Text("使用初始设置向导")
+            }
             TextButton(onClick = onNavigateToScheduleConfig) {
                 Text("手动设置学期和作息时间", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
