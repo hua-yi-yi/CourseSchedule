@@ -1,9 +1,9 @@
 {
-  "versionName": "1.3.21",
-  "versionTag": "v1.3.21",
-  "title": "v1.3.21 · 教务登录后自动初始化课表",
+  "versionName": "1.3.22",
+  "versionTag": "v1.3.22",
+  "title": "v1.3.22 · 修复河南科技大学实验课导入",
   "publishedAt": "2026-12-04",
-  "officialDownloadUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/download/v1.3.21/CourseSchedule-v1.3.21.apk",
-  "htmlUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/tag/v1.3.21",
-  "changelog": "- 首次打开课表时可直接登录河南科技大学教务。登录后自动创建学期、选择当前季节作息、导入课程并定位到本周。\n- 从教务首页读取当前教学周并推算第一周的周一。教务首页未提供可用周次时，使用已核对的官方校历。\n- 修复教务登录地址带会话后缀时自动登录停在中间页的问题。"
+  "officialDownloadUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/download/v1.3.22/CourseSchedule-v1.3.22.apk",
+  "htmlUrl": "https://github.com/hua-yi-yi/CourseSchedule/releases/tag/v1.3.22",
+  "changelog": "- 修复河南科技大学教务导入遗漏独立「实验安排」表的问题，按教务记录导入实验项目、周次、星期、节次和地点。\n- 已导入当前学期的用户可重新导入课表来补齐实验课，重复安排会自动跳过。"
 }

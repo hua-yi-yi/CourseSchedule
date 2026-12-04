@@ -9,6 +9,49 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 class HaustPageParserTest {
+    @Test fun importsLabTableAlongsideCourseGrid() {
+        val arrangements = listOf(
+            "11周,星期六,9-10节", "11周,星期五,5-6节", "[12-13]周,星期六,9-10节",
+            "12周,星期五,5-6节", "14周,星期六,9-10节", "14周,星期五,1-2节",
+            "15周,星期六,9-10节", "16周,星期五,1-2节", "16周,星期四,11-12节",
+            "17周,星期四,11-12节", "18周,星期四,11-12节"
+        )
+        val labRows = arrangements.mapIndexed { index, schedule ->
+            "<tr><td>TEST.001</td><td>测试课程</td><td>16</td><td></td><td>教师甲</td><td>15</td>" +
+                "<td>实验项目 ${index + 1}</td><td>2</td><td></td><td>$schedule</td>" +
+                "<td>实验室甲<br>实验室乙</td><td></td></tr>"
+        }.joinToString("")
+        val html = grid("<tr><td>第一节</td><td>理论课(TEST.002) (教师乙)<br>(1-18周,1-2节,教室甲)</td></tr>") +
+            "<strong>实验安排:</strong><table><tr><th>课程序号</th><th>课程名称</th><th>实验课程学时</th>" +
+            "<th>组号</th><th>教师</th><th>实际上课人数</th><th>实验项目</th><th>实验项目学时</th>" +
+            "<th>实验辅导老师</th><th>周次</th><th>实验地点</th><th>实验备注</th></tr>$labRows</table>"
+
+        val courses = HaustPageParser.parse(html)
+        val labs = courses.filter { it.note == "教务实验安排" }
+        assertEquals(12, courses.size)
+        assertEquals(11, labs.size)
+        assertEquals(2, labs.count { it.appliesToWeek(14) })
+        assertEquals(listOf(12, 13), (1..20).filter(labs[2]::appliesToWeek))
+        assertEquals("实验室甲 / 实验室乙", labs.first().classroom)
+        assertEquals(6, labs.first().dayOfWeek)
+        assertEquals(9..10, labs.first().startSlot..labs.first().endSlot)
+        assertTrue(com.chen.schedule.util.CourseImportRules.plan(courses, courses).fresh.isEmpty())
+    }
+
+    @Test fun importsScheduledLabWithMergedCellsAndSkipsUnscheduledProject() {
+        val html = """
+            <table><tr><th>课程名称</th><th>实验项目</th><th>周次</th><th>星期</th><th>节次</th><th>实验地点</th></tr>
+            <tr><td rowspan="2">测试课程</td><td>实验一</td><td>第8周</td><td>星期二</td><td>第3-4节</td><td>实验室甲</td></tr>
+            <tr><td>实验二</td><td>第9周</td><td>星期四</td><td>第5节</td><td>实验室乙</td></tr>
+            <tr><td>测试课程</td><td>实验三</td><td>待安排</td><td></td><td></td><td>实验室丙</td></tr>
+            </table>
+        """.trimIndent()
+
+        val labs = HaustPageParser.parse(html)
+        assertEquals(listOf("测试课程 · 实验一", "测试课程 · 实验二"), labs.map { it.name })
+        assertEquals(listOf(2 to 3, 4 to 5), labs.map { it.dayOfWeek to it.startSlot })
+    }
+
     @Test fun derivesCurrentTeachingWeekFromOfficialCalendarAndRealWeekOptions() {
         val html = requireNotNull(javaClass.getResource("/haust/real-course-table.html")).readText()
         val zone = ZoneId.of("Asia/Shanghai")

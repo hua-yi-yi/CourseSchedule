@@ -37,8 +37,10 @@ object HaustPageParser {
         // 网格解析保持严格:畸形单元格会抛错,但只要明细表能解析出课程,就优先返回数据
         val gridResult = runCatching { parseGrid(document) }
         val grid = gridResult.getOrDefault(emptyList())
-        val details = runCatching { parseArrangementDetails(document) }.getOrDefault(emptyList())
-        val merged = union(grid, details)
+        val labTables = document.select("table").filter(HaustLaboratoryParser::isLaboratoryTable).toSet()
+        val details = runCatching { parseArrangementDetails(document, labTables) }.getOrDefault(emptyList())
+        val labs = labTables.flatMap(HaustLaboratoryParser::parse)
+        val merged = union(grid, details + labs)
         when {
             merged.isNotEmpty() -> return merged
             gridResult.isFailure -> {
@@ -130,7 +132,10 @@ object HaustPageParser {
         return courses.distinct()
     }
 
-    private fun parseArrangementDetails(document: org.jsoup.nodes.Document): List<Course> {
+    private fun parseArrangementDetails(
+        document: org.jsoup.nodes.Document,
+        labTables: Set<org.jsoup.nodes.Element>
+    ): List<Course> {
         val result = mutableListOf<Course>()
         var currentName = ""
         var currentTeacher = ""
@@ -139,6 +144,7 @@ object HaustPageParser {
         val slotPattern = Regex("星期([一二三四五六日天]).*?[［\\[](\\d+)\\s*[-–—~～至]\\s*(\\d+)\\s*节?[］\\]]")
 
         document.select("tr").forEach { row ->
+            if (row.closest("table")?.let(labTables::contains) == true) return@forEach
             val cells = row.children().toList().filter { it.tagName() == "td" }
             if (cells.isEmpty()) return@forEach
             val texts = cells.map { it.text().trim() }

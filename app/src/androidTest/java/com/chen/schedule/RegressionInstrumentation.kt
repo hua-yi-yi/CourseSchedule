@@ -11,11 +11,13 @@ import android.os.Bundle
 import androidx.room.Room
 import com.chen.schedule.data.local.AppDatabase
 import com.chen.schedule.data.repository.*
+import com.chen.schedule.data.scraper.HaustPageParser
 import com.chen.schedule.domain.model.Course
 import com.chen.schedule.domain.model.Semester
 import com.chen.schedule.domain.model.TimeSlot
 import com.chen.schedule.ui.settings.ScheduleBackupService
 import com.chen.schedule.util.BackgroundFileManager
+import com.chen.schedule.util.ImportSelection
 import com.chen.schedule.util.ScheduleBackup
 import com.chen.schedule.util.update.AppUpdateDownloader
 import kotlinx.coroutines.flow.first
@@ -374,6 +376,18 @@ class RegressionInstrumentation : Instrumentation() {
             check(courses.getCoursesBySemester(current.id).first().single().importSource == "haust")
             check(imports.initializeHaust(term, listOf(course)) == null)
             check(semesters.getAllSemesters().first().size == 1)
+
+            val lab = HaustPageParser.parse("""
+                <table><tr><th>课程名称</th><th>实验项目</th><th>周次</th><th>实验地点</th></tr>
+                <tr><td>测试课程</td><td>测试实验</td><td>14周,星期六,9-10节</td><td>实验室</td></tr></table>
+            """.trimIndent())
+            val selection = ImportSelection(listOf(course) + lab)
+            val firstRefresh = imports.applyReviewed(selection, imports.review(selection.courses, "haust"))
+            check(firstRefresh.added == 1 && firstRefresh.skipped == 1)
+            val secondRefresh = imports.applyReviewed(selection, imports.review(selection.courses, "haust"))
+            check(secondRefresh.added == 0 && secondRefresh.skipped == 2)
+            val savedLab = courses.getCoursesBySemester(current.id).first().single { it.note == "教务实验安排" }
+            check(savedLab.appliesToWeek(14) && savedLab.dayOfWeek == 6 && savedLab.startSlot == 9)
         } finally { db.close() }
     }
 

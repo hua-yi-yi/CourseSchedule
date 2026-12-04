@@ -425,13 +425,13 @@ internal object HaustAuthScripts {
         (() => (((document.body && document.body.innerText) || '').indexOf('请不要过快点击') >= 0))()
     """.trimIndent()
 
-    /** 等待真正包含课表网格或理论课程明细的表格渲染完成。 */
+    /** 等待课表网格、理论课程或实验安排渲染完成。 */
     val COURSE_READY_JS = """
         (() => {
           const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
           if (document.getElementById('manualArrangeCourseTable')) return true;
           const body = (document.body && document.body.innerText) || '';
-          if (body.indexOf('理论课程安排') >= 0) return true;
+          if (/理论课程安排|实验(?:课程)?安排/.test(body)) return true;
           return Array.from(document.querySelectorAll('table')).some((t) => {
             if (!t.rows || !t.rows[0]) return false;
             const head = Array.from(t.rows[0].cells).map((c) => norm(c.innerText));
